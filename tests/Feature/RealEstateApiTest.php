@@ -1,0 +1,144 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Services\RealEstateUsers;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class RealEstateApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_legacy_identity_can_log_in_and_use_a_sanctum_token(): void
+    {
+        $admin = $this->admin();
+        $salt = str_repeat('a', 16);
+        $hash = hash_pbkdf2('sha512', 'Example-password', $salt, 100000, 32, true);
+        $admin->update(['PasswordHash' => base64_encode("\x01".pack('NNN', 2, 100000, 16).$salt.$hash)]);
+
+        $this->getJson('/api/User')->assertUnauthorized();
+        $token = $this->postJson('/api/Login/login', [
+            'Email' => 'admin@example.test',
+            'Password' => 'Example-password',
+        ])->assertOk()->assertJsonPath('role', 'Admin')->json('token');
+
+        $this->withToken($token)->getJson('/api/User/'.$admin->Id)
+            ->assertOk()->assertJsonPath('email', 'admin@example.test')
+            ->assertJsonMissingPath('password');
+    }
+
+    public function test_product_uploads_and_filtering_keep_the_legacy_payload(): void
+    {
+        Storage::fake('legacy_media');
+        $this->withToken($this->admin()->createToken('test')->plainTextToken);
+        $upload = UploadedFile::fake()->createWithContent('house.png', base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+'.
+            'X2i8AAAAASUVORK5CYII='
+        ));
+
+        $this->post('/api/Product/CreateProduct', [
+            'ProductName' => 'House',
+            'ProductCode' => 'H001',
+            'Price' => '500',
+            'RoomCount' => '0',
+            'ProductFiles' => ['ImgFile' => [$upload]],
+        ], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('status', true);
+
+        $result = $this->postJson('/api/Product/FilterProductList', ['RoomCount' => 0, 'MinPrice' => 400])
+            ->assertOk()->assertJsonCount(1)->assertJsonPath('0.productName', 'House')
+            ->assertJsonPath('0.images.0.name', 'house.png')->json('0');
+        $this->get('/'.$result['images'][0]['filePath'])->assertOk();
+        $this->postJson('/api/Product/UpdateProductDes', [
+            'ID' => $result['id'],
+            'Images' => [],
+        ])->assertOk();
+        $this->getJson('/api/Product/UpdateProduct?id='.$result['id'])
+            ->assertOk()->assertJsonPath('images', []);
+        $this->postJson('/api/Product/DeleteProduct?id='.$result['id'])->assertOk();
+        $this->getJson('/api/Product/ProductList')->assertExactJson([]);
+    }
+
+    public function test_password_reset_requires_a_valid_single_use_code(): void
+    {
+        $admin = $this->admin();
+        DB::table('real_estate_password_codes')->insert([
+            'user_id' => $admin->Id,
+            'code_hash' => Hash::make('123456'),
+            'expires_at' => now()->addMinutes(30),
+        ]);
+        $data = [
+            'Email' => 'admin@example.test',
+            'NewPassword' => 'Another-password',
+            'ConfirmPassword' => 'Another-password',
+        ];
+
+        $this->postJson('/api/Login/reset-password', $data)->assertUnprocessable();
+        $this->postJson('/api/Login/reset-password', $data + ['GeneratedOTPCode' => '000000'])->assertBadRequest();
+        $this->postJson('/api/Login/reset-password', $data + ['GeneratedOTPCode' => '123456'])->assertOk();
+        $this->postJson('/api/Login/reset-password', $data + ['GeneratedOTPCode' => '123456'])->assertBadRequest();
+        $this->assertTrue(Hash::check('Another-password', $admin->fresh()->PasswordHash));
+    }
+
+    public function test_public_contact_submissions_do_not_expose_private_lists(): void
+    {
+        $this->postJson('/api/ApplicationForm/FormSubmit', [
+            'FirstName' => 'Example',
+            'EmailAddress' => 'contact@example.test',
+        ])->assertOk()->assertJsonPath('status', true);
+        $this->postJson('/api/Lead/CreateLead', ['FirstName' => 'Example'])->assertOk();
+        $this->getJson('/api/Lead/leadList')->assertUnauthorized();
+        $this->getJson('/api/ApplicationForm/ApplicationFormList')->assertUnauthorized();
+    }
+
+    public function test_catalogue_categories_and_subcategories_use_legacy_response_names(): void
+    {
+        $this->withToken($this->admin()->createToken('test')->plainTextToken);
+        $this->postJson('/api/MenuCategory/CreateMenuCategory', [
+            'CategoryName' => 'Homes',
+            'CategoryCode' => 'HOME',
+        ])->assertOk();
+        $category = $this->getJson('/api/MenuCategory/CategoryList')
+            ->assertOk()->assertJsonPath('0.categoryTitle', 'Homes')->json('0');
+
+        $this->postJson('/api/MenuSubCategory/CreateSubMenuCategory', [
+            'CategoryId' => $category['id'],
+            'SubCategoryName' => 'Houses',
+            'SubCategoryCode' => 'HOUSE',
+        ])->assertOk();
+        $this->getJson('/api/MenuSubCategory/SubCategoryListWithCategoryID?id='.$category['id'])
+            ->assertOk()->assertJsonPath('0.categoryTitle', 'Homes')
+            ->assertJsonPath('0.subCategoryTitle', 'Houses');
+    }
+
+    public function test_an_ordinary_account_cannot_manage_users_or_list_applications(): void
+    {
+        $user = app(RealEstateUsers::class)->save([
+            'username' => 'customer',
+            'email' => 'customer@example.test',
+            'firstname' => 'A',
+            'lastname' => 'Customer',
+            'password' => 'Example-password',
+        ]);
+        $this->withToken($user->createToken('test')->plainTextToken);
+
+        $this->getJson('/api/User')->assertForbidden();
+        $this->getJson('/api/ApplicationForm/ApplicationFormList')->assertForbidden();
+    }
+
+    private function admin(): User
+    {
+        return app(RealEstateUsers::class)->save([
+            'username' => 'administrator',
+            'email' => 'admin@example.test',
+            'firstname' => 'Site',
+            'lastname' => 'Administrator',
+            'password' => 'Example-password',
+        ], profile: ['usr01reg_role' => 'Admin']);
+    }
+}
