@@ -96,6 +96,41 @@ class RealEstateApiTest extends TestCase
         $this->getJson('/api/ApplicationForm/ApplicationFormList')->assertUnauthorized();
     }
 
+    public function test_catalogue_categories_and_subcategories_use_legacy_response_names(): void
+    {
+        $this->withToken($this->admin()->createToken('test')->plainTextToken);
+        $this->postJson('/api/MenuCategory/CreateMenuCategory', [
+            'CategoryName' => 'Homes',
+            'CategoryCode' => 'HOME',
+        ])->assertOk();
+        $category = $this->getJson('/api/MenuCategory/CategoryList')
+            ->assertOk()->assertJsonPath('0.categoryTitle', 'Homes')->json('0');
+
+        $this->postJson('/api/MenuSubCategory/CreateSubMenuCategory', [
+            'CategoryId' => $category['id'],
+            'SubCategoryName' => 'Houses',
+            'SubCategoryCode' => 'HOUSE',
+        ])->assertOk();
+        $this->getJson('/api/MenuSubCategory/SubCategoryListWithCategoryID?id='.$category['id'])
+            ->assertOk()->assertJsonPath('0.categoryTitle', 'Homes')
+            ->assertJsonPath('0.subCategoryTitle', 'Houses');
+    }
+
+    public function test_an_ordinary_account_cannot_manage_users_or_list_applications(): void
+    {
+        $user = app(RealEstateUsers::class)->save([
+            'username' => 'customer',
+            'email' => 'customer@example.test',
+            'firstname' => 'A',
+            'lastname' => 'Customer',
+            'password' => 'Example-password',
+        ]);
+        $this->withToken($user->createToken('test')->plainTextToken);
+
+        $this->getJson('/api/User')->assertForbidden();
+        $this->getJson('/api/ApplicationForm/ApplicationFormList')->assertForbidden();
+    }
+
     private function admin(): User
     {
         return app(RealEstateUsers::class)->save([
