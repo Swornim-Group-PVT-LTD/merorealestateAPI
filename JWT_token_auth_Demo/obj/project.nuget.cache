@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "dgSpecHash": "GTW/NjXgXnIl7vEnvvfrDs8whk/ISZ9Ve3faUylhN1DemjkhZQi83dwWbpf7P1HS4cGJH4GP0qOUd0oIipuzRg==",
+  "dgSpecHash": "X9pFtouf/qUfdoOmD9gl8y0un4p78GQjarwTaN4RLo++xGLFwO1QfpyIrNgbTNFLOkXkNTpc8QA52fuvNlYtQw==",
   "success": true,
   "projectFilePath": "D:\\Projects\\Demo\\JWT_token_auth_Demo\\JWT_token_auth_Demo\\JWT_token_auth_Demo.csproj",
   "expectedPackageFiles": [
@@ -53,7 +53,7 @@
     "C:\\Users\\mails\\.nuget\\packages\\microsoft.win32.systemevents\\5.0.0\\microsoft.win32.systemevents.5.0.0.nupkg.sha512",
     "C:\\Users\\mails\\.nuget\\packages\\mono.texttemplating\\2.2.1\\mono.texttemplating.2.2.1.nupkg.sha512",
     "C:\\Users\\mails\\.nuget\\packages\\serilog\\4.0.0\\serilog.4.0.0.nupkg.sha512",
-    "C:\\Users\\mails\\.nuget\\packages\\sixlabors.imagesharp\\3.1.5\\sixlabors.imagesharp.3.1.5.nupkg.sha512",
+    "C:\\Users\\mails\\.nuget\\packages\\sixlabors.imagesharp\\3.1.7\\sixlabors.imagesharp.3.1.7.nupkg.sha512",
     "C:\\Users\\mails\\.nuget\\packages\\swashbuckle.aspnetcore\\6.4.0\\swashbuckle.aspnetcore.6.4.0.nupkg.sha512",
     "C:\\Users\\mails\\.nuget\\packages\\swashbuckle.aspnetcore.swagger\\6.4.0\\swashbuckle.aspnetcore.swagger.6.4.0.nupkg.sha512",
     "C:\\Users\\mails\\.nuget\\packages\\swashbuckle.aspnetcore.swaggergen\\6.4.0\\swashbuckle.aspnetcore.swaggergen.6.4.0.nupkg.sha512",

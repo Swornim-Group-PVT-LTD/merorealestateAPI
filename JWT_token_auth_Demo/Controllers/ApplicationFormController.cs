@@ -331,6 +331,11 @@ namespace JWT_token_auth_Demo.Controllers
                 }
 
                 string filePath = Path.Combine(uploadsFolder, uniqueFileName);
+                // **Save the file to disk**
+                using (var stream = new FileStream(filePath, FileMode.Create))
+                {
+                    await file.CopyToAsync(stream);
+                }
 
                 // Store file information
                 var uploadedImage = Path.Combine("~", folderName, yearMonthFolder, uniqueFileName).Replace("\\", "/");

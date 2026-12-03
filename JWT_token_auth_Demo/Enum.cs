@@ -15,10 +15,12 @@ namespace JWT_token_auth_Demo
             OnLease = 2,
             [Description("Leased")]
             Leased = 3,
-            [Description("On Rent")]
-            OnRent = 4,
+            [Description("Rent")]
+            Rent = 4,
             [Description("Buy")]
-            Buy = 5
+            Buy = 5,
+            [Description("Under Management")]
+            UnderManagement = 6
         }
     }
 }

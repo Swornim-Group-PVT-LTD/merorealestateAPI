@@ -112,7 +112,7 @@ namespace JWT_token_auth_Demo.Controllers
                 List<pro01product> res = await _dbcontext.pro01product
                                                 .Where(x => !x.pro01deleted)
                                                 .OrderByDescending(x => x.pro01created_date)
-                                                .Take(100)
+                                                //.Take(100)
                                                 .ToListAsync();
                 IList<ProductResponseVM> resList = new List<ProductResponseVM>();
                 foreach (var item in res)

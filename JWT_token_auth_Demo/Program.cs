@@ -125,6 +125,19 @@ internal class Program
             string CategoryThumbnailImages = Path.Combine(Directory.GetCurrentDirectory(), "CategoryThumbnailImages");
             string ProductThumbnail = Path.Combine(Directory.GetCurrentDirectory(), "ProductThumbnail");
             string AgentProfileImages = Path.Combine(Directory.GetCurrentDirectory(), "AgentProfileImages");
+            string ApplicationFormFiles = Path.Combine(Directory.GetCurrentDirectory(), "ApplicationFormFiles");
+
+            if (!Directory.Exists(ApplicationFormFiles))
+            {
+                Directory.CreateDirectory(ApplicationFormFiles);
+                Console.WriteLine($"Directory {ApplicationFormFiles} created.");
+            }
+
+            app.UseStaticFiles(new StaticFileOptions
+            {
+                FileProvider = new PhysicalFileProvider(Path.Combine(Directory.GetCurrentDirectory(), "ApplicationFormFiles")),
+                RequestPath = "/ApplicationFormFiles"
+            });
 
             if (!Directory.Exists(CaruoselImages))
             {
