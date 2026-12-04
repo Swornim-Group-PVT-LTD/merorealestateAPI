@@ -4,7 +4,7 @@ This Laravel 12 application replaces the ASP.NET API. It uses the same layout as
 
 ## Run locally
 
-Install PHP 8.2 or later and Composer. Install the Microsoft ODBC driver and the PHP `pdo_sqlsrv` extension for SQL Server, or `pdo_sqlite` for local development and tests.
+Install PHP 8.2 or later, Composer, and the PHP `pdo_mysql` extension. Like ExpenseTrackerAPI, the app defaults to MySQL on port 3306, with file-backed sessions and cache.
 
 ```sh
 composer install
@@ -22,12 +22,43 @@ php artisan serve
 
 Use the administrator command on a new database or when you need a new administrator. With an existing database, administrators can sign in with their existing credentials. Run the test suite with `composer test`.
 
-## Cut over from ASP.NET
+## Deploy to cPanel with MySQL
 
-1. Back up the SQL Server database and upload directories. Point Laravel at a restored copy for staging. Run `php artisan migrate` to add Laravel and Sanctum tables. The migration detects the existing Identity and real estate tables and leaves their schemas and contents intact. On a fresh database it creates the real estate tables and the Identity user table.
-2. Set `REAL_ESTATE_MEDIA_ROOT` to a directory writable by the PHP process. Copy the old deployment's `AgentProfileImages`, `ApplicationFormFiles`, `CaruoselImages`, `CategoryThumbnailImages`, `ProfileImages`, `ProductImages`, `ProductThumbnail`, and `SubCategoryThumbnailImages` directories into it. Keep the `YYYY/MM` layout and filenames. Set the document root to `public/` and route unmatched paths through `public/index.php`.
-3. Verify admin roles in `usr01users.usr01reg_role`. The default role names are `Admin`, `SuperAdmin`, `OrgAdmin`, and `SystemAdmin`. Set `REAL_ESTATE_ADMIN_ROLES` to a comma-separated list if your deployment uses different names. Set `APP_TIMEZONE` if new audit dates should follow the .NET host's local timezone.
-4. Configure SMTP and verify password reset delivery on staging. Run login, catalogue, product upload, and application submission with the frontend against the restored database before switching traffic.
+1. Create the MySQL database and user in cPanel and grant that user access to the database. Enable `pdo_mysql` for the PHP version used by the web server and the terminal.
+2. Deploy the Laravel branch and run `composer install --no-dev --optimize-autoloader` from the application directory. Set the domain document root to Laravel’s `public/` directory. Make `storage/` and `bootstrap/cache/` writable by PHP.
+3. Update the deployed `.env` in place. Keep the existing `APP_KEY`. Set `APP_ENV=production`, `APP_DEBUG=false`, and the deployed `APP_URL`. If this is the first deployment and the key is empty, run `php artisan key:generate`.
+
+```dotenv
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=your_cpanel_database_name
+DB_USERNAME=your_cpanel_database_user
+DB_PASSWORD="your_database_password"
+
+SESSION_DRIVER=file
+CACHE_STORE=file
+QUEUE_CONNECTION=sync
+```
+
+4. Use the full cPanel database and user names, including their prefixes. Use the hostname supplied by your host if it differs from `127.0.0.1`. Remove any stale `DB_URL` and `DB_SOCKET` overrides, or update them to your MySQL settings. Remove the old SQL Server variables `DB_ENCRYPT` and `DB_TRUST_SERVER_CERTIFICATE`.
+5. Clear the old cached configuration before checking the database. For an empty database, either import [the MySQL schema](database/exports/merorealestate-mysql.sql) in phpMyAdmin or let Artisan create the tables. If you import the schema first, Artisan reads its migration records and skips migrations the import already applied.
+
+```sh
+php artisan config:clear
+php artisan migrate --force
+php artisan migrate:status
+php artisan config:cache
+```
+
+6. Create an administrator with `php artisan real-estate:create-admin admin@example.com admin` if the database has no suitable account. Configure SMTP and verify password reset delivery.
+
+## Move existing ASP.NET data
+
+1. Back up the SQL Server database and upload directories. Export and load the legacy rows into MySQL using the same table and column names. The phpMyAdmin schema file creates empty application tables. It includes four Laravel migration records and no production data.
+2. Preserve row IDs and relationships when loading data. Load categories before subcategories, products before product files, and applications before application files. Keep `AspNetUsers.PasswordHash` to support existing credentials. Verify administrator roles in `usr01users.usr01reg_role`. Set `REAL_ESTATE_ADMIN_ROLES` if your deployment uses different role names.
+3. Set `REAL_ESTATE_MEDIA_ROOT` to a directory writable by PHP. Copy the old deployment’s `AgentProfileImages`, `ApplicationFormFiles`, `CaruoselImages`, `CategoryThumbnailImages`, `ProfileImages`, `ProductImages`, `ProductThumbnail`, and `SubCategoryThumbnailImages` directories into it. Keep the `YYYY/MM` layout and filenames.
+4. Compare source and destination row counts, then verify login, catalogue reads, product uploads, and application submissions on staging before switching traffic.
 
 ## Client compatibility
 
