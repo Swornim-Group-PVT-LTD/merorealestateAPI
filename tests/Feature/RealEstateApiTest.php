@@ -131,6 +131,13 @@ class RealEstateApiTest extends TestCase
         $this->getJson('/api/ApplicationForm/ApplicationFormList')->assertForbidden();
     }
 
+    public function test_guests_receive_json_unauthorized_without_an_accept_header(): void
+    {
+        $this->post('/api/Account')
+            ->assertUnauthorized()
+            ->assertExactJson(['message' => 'Unauthenticated.']);
+    }
+
     private function admin(): User
     {
         return app(RealEstateUsers::class)->save([

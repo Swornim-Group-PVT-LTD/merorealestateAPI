@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->redirectGuestsTo(static fn () => null);
         $middleware->api(append: [NormalizeLegacyInput::class]);
         $middleware->alias(['estate.admin' => RequireAdministrator::class]);
         $middleware->trimStrings(except: [
