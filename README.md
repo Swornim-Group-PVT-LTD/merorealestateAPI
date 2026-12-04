@@ -45,11 +45,14 @@ QUEUE_CONNECTION=sync
 5. Clear the old cached configuration before checking the database. For an empty database, either import [the MySQL schema](database/exports/merorealestate-mysql.sql) in phpMyAdmin or let Artisan create the tables. If you import the schema first, Artisan reads its migration records and skips migrations the import already applied.
 
 ```sh
-php artisan config:clear
-php artisan migrate --force
-php artisan migrate:status
-php artisan config:cache
+php artisan config:clear &&
+php -r 'exit(extension_loaded("pdo_mysql") ? 0 : 1);' &&
+php artisan migrate --force &&
+php artisan migrate:status &&
+php artisan optimize
 ```
+
+   If Artisan reports `could not find driver`, run `php -v`, `php --ini`, and `php -r 'print_r(PDO::getAvailableDrivers());'` in the same terminal. The driver list should include `mysql`. In cPanel’s **Select PHP Version → Extensions**, enable `pdo_mysql` if that menu is available. If the terminal uses a different PHP version, use the hosting provider’s CLI binary for the site’s PHP version. Ask your host to enable the extension if your plan does not expose that setting.
 
 6. Create an administrator with `php artisan real-estate:create-admin admin@example.com admin` if the database has no suitable account. Configure SMTP and verify password reset delivery.
 
