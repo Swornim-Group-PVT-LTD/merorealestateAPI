@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Carousel;
 use App\Models\User;
 use App\Services\RealEstateUsers;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -54,14 +55,52 @@ class RealEstateApiTest extends TestCase
             ->assertOk()->assertJsonCount(1)->assertJsonPath('0.productName', 'House')
             ->assertJsonPath('0.images.0.name', 'house.png')->json('0');
         $this->get('/'.$result['images'][0]['filePath'])->assertOk();
-        $this->postJson('/api/Product/UpdateProductDes', [
+        $updated = $this->postJson('/api/Product/UpdateProductDes', [
             'ID' => $result['id'],
+            'ProductName' => 'Updated house',
+            'Status' => false,
             'Images' => [],
-        ])->assertOk();
+        ])->assertOk()
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.status', false)
+            ->assertJsonPath('data.productName', 'Updated house')
+            ->assertJsonPath('data.images', [])
+            ->json('data');
         $this->getJson('/api/Product/UpdateProduct?id='.$result['id'])
-            ->assertOk()->assertJsonPath('images', []);
+            ->assertOk()->assertExactJson($updated);
         $this->postJson('/api/Product/DeleteProduct?id='.$result['id'])->assertOk();
         $this->getJson('/api/Product/ProductList')->assertExactJson([]);
+    }
+
+    public function test_carousel_update_returns_the_saved_details_and_image_path(): void
+    {
+        $this->withToken($this->admin()->createToken('test')->plainTextToken);
+        $slide = Carousel::create([
+            'car01uin' => 'test-slide',
+            'car01title' => 'Original title',
+            'car01description' => '',
+            'car01link' => '',
+            'car01status' => true,
+            'car01deleted' => false,
+            'car01created_date' => now(),
+            'car01created_name' => 'Admin',
+            'car01updated_date' => now(),
+            'car01updated_name' => 'Admin',
+            'car01img_name' => 'slide.png',
+            'car01img_path' => 'CaruoselImages/2026/12/slide.png',
+        ]);
+
+        $updated = $this->postJson('/api/Caruosel/CaruoselInfoUpdate', [
+            'ID' => $slide->getKey(),
+            'CaruoselTitle' => 'Updated title',
+        ])->assertOk()
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.caruoselTitle', 'Updated title')
+            ->assertJsonPath('data.imagePath', 'CaruoselImages/2026/12/slide.png')
+            ->json('data');
+
+        $this->getJson('/api/Caruosel/CaruoselInfoUpdate?id='.$slide->getKey())
+            ->assertOk()->assertExactJson($updated);
     }
 
     public function test_password_reset_requires_a_valid_single_use_code(): void

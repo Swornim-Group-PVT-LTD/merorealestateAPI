@@ -66,7 +66,10 @@ abstract class LegacyRecordController extends Controller
             $record = $this->query()->lockForUpdate()->findOrFail($data['id']);
             $this->writeRecord($request, $record, $data);
 
-            return $this->saved();
+            // Reload through the detail query so related files reflect the saved changes.
+            return $this->saved() + [
+                'data' => $this->serialize($this->query()->findOrFail($record->getKey())),
+            ];
         });
     }
 
