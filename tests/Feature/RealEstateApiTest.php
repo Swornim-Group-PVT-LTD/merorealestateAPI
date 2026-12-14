@@ -365,6 +365,26 @@ class RealEstateApiTest extends TestCase
         $this->getJson('/api/Product/ProductList')->assertExactJson([]);
     }
 
+    public function test_attachments_support_authenticated_cross_origin_requests(): void
+    {
+        $origin = 'https://meroreal-estate-admin-panel.vercel.app';
+        $path = 'ApplicationFormFiles/2026/04/fixture.jpg';
+        Storage::fake('legacy_media')->put($path, 'fixture');
+
+        $this->options('/'.$path, [], [
+            'Origin' => $origin,
+            'Access-Control-Request-Method' => 'GET',
+            'Access-Control-Request-Headers' => 'authorization',
+        ])->assertNoContent()->assertHeader('Access-Control-Allow-Headers', 'authorization');
+
+        $this->getJson('/'.$path, ['Origin' => $origin])->assertUnauthorized();
+        $this->withToken($this->admin()->createToken('test')->plainTextToken);
+        $response = $this->get('/'.$path, ['Origin' => $origin])
+            ->assertOk()->assertHeader('Access-Control-Allow-Origin', '*');
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->get('/ApplicationFormFiles/2026/04/missing.jpg', ['Origin' => $origin])->assertNotFound();
+    }
+
     public function test_guests_receive_json_unauthorized_without_an_accept_header(): void
     {
         $this->post('/api/Account')
