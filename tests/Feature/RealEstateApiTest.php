@@ -385,6 +385,22 @@ class RealEstateApiTest extends TestCase
         $this->get('/ApplicationFormFiles/2026/04/missing.jpg', ['Origin' => $origin])->assertNotFound();
     }
 
+    public function test_admin_can_manage_all_three_call_statuses(): void
+    {
+        $this->postJson('/api/Lead/CreateLead', ['FirstName' => 'Fixture', 'callStatus' => 'called'])->assertOk();
+        $this->withToken($this->admin()->createToken('test')->plainTextToken);
+        $lead = $this->getJson('/api/Lead/leadList')->assertJsonPath('0.callStatus', 'not_called')->json('0.id');
+        foreach (['called' => false, 'pending' => true, 'not_called' => true] as $callStatus => $legacy) {
+            $this->postJson('/api/Lead/UpdateLead', ['id' => $lead, 'callStatus' => $callStatus])
+                ->assertOk()->assertJsonPath('data.callStatus', $callStatus)->assertJsonPath('data.status', $legacy);
+        }
+        $this->postJson('/api/Lead/UpdateLead', ['id' => $lead, 'callStatus' => 'invalid'])
+            ->assertUnprocessable()->assertJsonValidationErrors('callstatus');
+        $this->getJson('/api/Lead/UpdateLead?id='.$lead)->assertJsonPath('callStatus', 'not_called');
+        $this->postJson('/api/Lead/UpdateLead', ['id' => $lead, 'status' => false])
+            ->assertOk()->assertJsonPath('data.callStatus', 'called');
+    }
+
     public function test_guests_receive_json_unauthorized_without_an_accept_header(): void
     {
         $this->post('/api/Account')

@@ -52,6 +52,7 @@ return [
         'caruoseldetailsvm.*.imgfile' => 'photo for slide #:position',
     ],
     'custom' => [
+        'callstatus' => ['in' => 'Choose Called, Pending, or Not called.'],
         'id' => ['required' => 'Select a record and try again.'],
         'roomcount' => ['integer' => 'Enter the room count as a whole number, such as 3.'],
         'bathroomcount' => ['integer' => 'Enter the bathroom count as a whole number, such as 2.'],

@@ -46,16 +46,29 @@ class LeadController extends LegacyRecordController
         return $creating;
     }
 
+    protected function extraRules(bool $creating): array
+    {
+        return $creating ? [] : ['callstatus' => 'sometimes|required|in:called,pending,not_called'];
+    }
+
     protected function beforeSave(Model $record, array $data, bool $creating): void
     {
         if ($creating) {
+            $record->lead01call_status = 'not_called';
             $record->lead01category = MenuCategory::whereKey($data['category'] ?? '')->value('cat01category_title') ?? '';
             $record->lead01agent = Agent::whereKey($data['agent'] ?? '')->value('agent01name') ?? '';
+        } elseif (isset($data['callstatus'])) {
+            $record->lead01call_status = $data['callstatus'];
+            $record->lead01status = $data['callstatus'] !== 'called';
+        } elseif (array_key_exists('status', $data)) {
+            $record->lead01call_status = null;
         }
     }
 
     protected function serialize(Model $record): array
     {
-        return parent::serialize($record) + $this->auditDates($record);
+        return parent::serialize($record) + $this->auditDates($record) + [
+            'callStatus' => $record->lead01call_status ?? ($record->lead01status ? 'pending' : 'called'),
+        ];
     }
 }
