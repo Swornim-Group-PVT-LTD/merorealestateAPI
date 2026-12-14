@@ -26,6 +26,15 @@ Use the administrator command on a new database or when you need a new administr
 
 1. Create the MySQL database and user in cPanel and grant that user access to the database. Enable `pdo_mysql` for the PHP version used by the web server and the terminal.
 2. Deploy the Laravel branch and run `composer install --no-dev --optimize-autoloader` from the application directory. Set the domain document root to Laravel’s `public/` directory. Make `storage/` and `bootstrap/cache/` writable by PHP.
+   Deploy `composer.json` and `composer.lock` from the same commit as the app. Before enabling the release, check that the PHP binary used on the host can load the rich-text dependency:
+
+   ```sh
+   composer show --locked ezyang/htmlpurifier
+   php -r 'require "vendor/autoload.php"; exit(class_exists("HTMLPurifier_Config") ? 0 : 1);'
+   ```
+
+   If the class check fails, confirm that Composer installed the dependencies in this application directory using the matching lock file.
+
 3. Update the deployed `.env` in place. Keep the existing `APP_KEY`. Set `APP_ENV=production`, `APP_DEBUG=false`, and the deployed `APP_URL`. If this is the first deployment and the key is empty, run `php artisan key:generate`.
 
 ```dotenv

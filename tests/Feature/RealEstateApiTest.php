@@ -49,6 +49,8 @@ class RealEstateApiTest extends TestCase
             'ProductCode' => 'H001',
             'Price' => '500',
             'RoomCount' => '0',
+            'Details' => '<p><strong>Property details</strong></p>',
+            'ThumbnailImg' => $upload,
             'ProductFiles' => ['ImgFile' => [$upload]],
         ], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('status', true);
 
@@ -56,6 +58,8 @@ class RealEstateApiTest extends TestCase
             ->assertOk()->assertJsonCount(1)->assertJsonPath('0.productName', 'House')
             ->assertJsonPath('0.images.0.name', 'house.png')->json('0');
         $this->get('/'.$result['images'][0]['filePath'])->assertOk();
+        Storage::disk('legacy_media')->assertExists($result['thumbnailImgPath']);
+        $this->assertSame('<p><strong>Property details</strong></p>', $result['details']);
         $updated = $this->postJson('/api/Product/UpdateProductDes', [
             'ID' => $result['id'],
             'ProductName' => 'Updated house',
@@ -212,6 +216,114 @@ class RealEstateApiTest extends TestCase
         $this->postJson('/api/Product/UpdateProductDes')->assertForbidden();
         $this->postJson('/api/Product/DeleteProduct')->assertForbidden();
         $this->getJson('/api/User')->assertForbidden();
+    }
+
+    public function test_property_text_that_exceeds_mysql_storage_is_rejected_on_create_and_edit(): void
+    {
+        $this->withToken($this->admin()->createToken('test')->plainTextToken);
+        $payload = ['ProductName' => 'House', 'ProductCode' => 'H001'];
+        $oversized = '<p>'.str_repeat('🏠', 17000).'</p>';
+
+        $this->postJson('/api/Product/CreateProduct', $payload + ['Details' => $oversized])
+            ->assertUnprocessable()->assertJsonValidationErrors('details');
+        $this->getJson('/api/Product/ProductList')->assertExactJson([]);
+
+        $this->postJson('/api/Product/CreateProduct', $payload + ['Details' => '<p>Original</p>'])->assertOk();
+        $id = $this->getJson('/api/Product/ProductList')->json('0.id');
+        $this->postJson('/api/Product/UpdateProductDes', ['id' => $id, 'Description' => $oversized])
+            ->assertUnprocessable()->assertJsonValidationErrors('description');
+        $this->getJson('/api/Product/UpdateProduct?id='.$id)->assertOk()
+            ->assertJsonPath('details', '<p>Original</p>')->assertJsonPath('description', '');
+    }
+
+    public function test_admin_can_create_edit_and_delete_agent_and_carousel_records(): void
+    {
+        Storage::fake('legacy_media');
+        $this->withToken($this->admin()->createToken('test')->plainTextToken);
+        $image = UploadedFile::fake()->image('photo.png');
+
+        $this->post('/api/Agent/CreateAgent', [
+            'AgentCode' => '010', 'AgentName' => 'Test Agent', 'ImgFile' => $image,
+        ], ['Accept' => 'application/json'])->assertOk();
+        $id = $this->getJson('/api/Agent/ManageAgents')->json('0.id');
+        $agent = $this->getJson('/api/Agent/UpdateAgents?id='.$id)->assertOk()->assertJsonPath('canDelete', true)->json();
+        Storage::disk('legacy_media')->assertExists($agent['agentImgPath']);
+        $this->postJson('/api/Agent/UpdateAgents', ['id' => $id, 'Designation' => 'Changed'])
+            ->assertOk()->assertJsonPath('data.designation', 'Changed');
+        $this->postJson('/api/Agent/UpdateAgents', ['id' => $id, 'deleted' => true])->assertOk();
+        $this->getJson('/api/Agent/ManageAgents')->assertExactJson([]);
+
+        $this->post('/api/Caruosel/UploadCaruoselImage', [
+            'caruoselDetailsVM' => [['caruoselTitle' => 'Test slide', 'imgFile' => $image]],
+        ], ['Accept' => 'application/json'])->assertOk();
+        $slide = $this->getJson('/api/Caruosel/CaruoselList')->assertJsonPath('0.caruoselTitle', 'Test slide')->json('0');
+        Storage::disk('legacy_media')->assertExists($slide['imagePath']);
+        $this->postJson('/api/Caruosel/CaruoselInfoUpdate', ['id' => $slide['id'], 'deleted' => true])->assertOk();
+        $this->getJson('/api/Caruosel/CaruoselList')->assertExactJson([]);
+    }
+
+    public function test_admin_can_edit_and_remove_both_category_types(): void
+    {
+        $this->withToken($this->admin()->createToken('test')->plainTextToken);
+        $this->postJson('/api/MenuCategory/CreateMenuCategory', ['CategoryCode' => 'C', 'CategoryName' => 'Original'])->assertOk();
+        $category = $this->getJson('/api/MenuCategory/CategoryList')->json('0.id');
+        $this->getJson('/api/MenuCategory/UpdateMenuCategory?id='.$category)->assertOk();
+        $this->postJson('/api/MenuCategory/UpdateMenuCategory', ['id' => $category, 'CategoryName' => 'Changed'])
+            ->assertOk()->assertJsonPath('data.categoryTitle', 'Changed');
+
+        $this->postJson('/api/MenuSubCategory/CreateSubMenuCategory', [
+            'CategoryId' => $category, 'SubCategoryCode' => 'S', 'SubCategoryName' => 'Original',
+        ])->assertOk();
+        $subcategory = $this->getJson('/api/MenuSubCategory/SubCategoryList')->json('0.id');
+        $this->getJson('/api/MenuSubCategory/UpdateSubMenuCategory?id='.$subcategory)->assertOk();
+        $this->postJson('/api/MenuSubCategory/UpdateSubCategory', ['id' => $subcategory, 'SubCategoryName' => 'Changed'])
+            ->assertOk()->assertJsonPath('data.subCategoryTitle', 'Changed');
+        $this->postJson('/api/MenuSubCategory/UpdateSubCategory', ['id' => $subcategory, 'deleted' => true])->assertOk();
+        $this->postJson('/api/MenuCategory/UpdateMenuCategory', ['id' => $category, 'deleted' => true])->assertOk();
+        $this->getJson('/api/MenuSubCategory/SubCategoryList')->assertExactJson([]);
+        $this->getJson('/api/MenuCategory/CategoryList')->assertExactJson([]);
+    }
+
+    public function test_admin_can_edit_and_delete_submitted_leads_and_applications(): void
+    {
+        $this->postJson('/api/Lead/CreateLead', ['FirstName' => 'Test lead'])->assertOk();
+        $this->postJson('/api/ApplicationForm/FormSubmit', ['FirstName' => 'Test applicant'])->assertOk();
+        $this->withToken($this->admin()->createToken('test')->plainTextToken);
+
+        $lead = $this->getJson('/api/Lead/leadList')->assertOk()->json('0.id');
+        $this->getJson('/api/Lead/UpdateLead?id='.$lead)->assertOk();
+        $this->postJson('/api/Lead/UpdateLead', ['id' => $lead, 'status' => false])
+            ->assertOk()->assertJsonPath('data.status', false);
+        $this->postJson('/api/Lead/UpdateLead', ['id' => $lead, 'deleted' => true])->assertOk();
+        $this->getJson('/api/Lead/leadList')->assertExactJson([]);
+
+        $application = $this->getJson('/api/ApplicationForm/ApplicationFormList')->assertOk()->json('0.id');
+        $this->getJson('/api/ApplicationForm/UpdateApplicationForm?id='.$application)->assertOk();
+        $this->postJson('/api/ApplicationForm/UpdateApplicationForm', ['id' => $application, 'Description' => 'Reviewed'])
+            ->assertOk()->assertJsonPath('data.description', 'Reviewed');
+        $this->postJson('/api/ApplicationForm/UpdateApplicationForm', ['id' => $application, 'deleted' => true])->assertOk();
+        $this->getJson('/api/ApplicationForm/ApplicationFormList')->assertExactJson([]);
+    }
+
+    public function test_admin_can_register_edit_and_delete_an_account(): void
+    {
+        $admin = $this->admin();
+        $this->withToken($admin->createToken('test')->plainTextToken);
+        $details = [
+            'UserName' => 'listinguser', 'Email' => 'listinguser@example.test',
+            'FirstName' => 'Original', 'LastName' => 'Name',
+        ];
+        $this->postJson('/api/Account', $details + [
+            'Password' => 'Example-password', 'ConfirmPassword' => 'Example-password',
+            'Occupation' => 'Agent', 'Post' => 'Staff', 'Address' => 'Example address',
+            'ContactNo' => '0123456789', 'RegRoles' => 'ListingEditor',
+        ])->assertOk();
+        $id = User::query()->where('UserName', 'listinguser')->firstOrFail()->getKey();
+        $this->getJson('/api/User/'.$id)->assertOk()->assertJsonPath('firstName', 'Original');
+        $this->putJson('/api/User/'.$id, array_replace($details, ['FirstName' => 'Changed']))
+            ->assertOk()->assertJsonPath('firstName', 'Changed');
+        $this->deleteJson('/api/User/'.$id)->assertOk();
+        $this->getJson('/api/User/'.$id)->assertNotFound();
     }
 
     public function test_guests_receive_json_unauthorized_without_an_accept_header(): void
