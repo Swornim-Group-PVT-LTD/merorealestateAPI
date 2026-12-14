@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Agent;
 use App\Models\Carousel;
 use App\Models\User;
 use App\Services\RealEstateUsers;
@@ -168,6 +169,49 @@ class RealEstateApiTest extends TestCase
 
         $this->getJson('/api/User')->assertForbidden();
         $this->getJson('/api/ApplicationForm/ApplicationFormList')->assertForbidden();
+    }
+
+    public function test_listing_editor_can_publish_and_update_agents_with_scoped_access(): void
+    {
+        $staff = app(RealEstateUsers::class)->save([
+            'username' => 'listing-staff',
+            'email' => 'listing@example.test',
+            'firstname' => 'Listing',
+            'lastname' => 'Staff',
+            'password' => 'Example-password',
+        ]);
+        $this->actingAs($this->admin(), 'sanctum')
+            ->postJson('/api/Agent/CreateAgent', ['AgentCode' => '001', 'AgentName' => 'Test Agent'])
+            ->assertOk();
+        $id = Agent::query()->firstOrFail()->getKey();
+
+        $this->actingAs($staff, 'sanctum')->getJson('/api/Agent/UpdateAgents?id='.$id)->assertForbidden();
+        $this->postJson('/api/Product/CreateProduct')->assertForbidden();
+
+        $this->artisan('real-estate:grant-listing-editor', ['username' => 'listing-staff'])->assertSuccessful();
+        $this->actingAs($staff->fresh(), 'sanctum');
+        $this->postJson('/api/Product/CreateProduct', [
+            'ProductCode' => 'H002',
+            'ProductName' => 'New house',
+            'Details' => '<p onclick="void(0)"><strong>Four rooms</strong></p>',
+        ])->assertOk();
+        $this->getJson('/api/Product/ProductList')->assertOk()
+            ->assertJsonPath('0.details', '<p><strong>Four rooms</strong></p>');
+
+        $this->getJson('/api/Agent/UpdateAgents?id='.$id)->assertOk()->assertJsonPath('canDelete', false);
+        $this->post('/api/Agent/UpdateAgents', [
+            'id' => $id,
+            'description' => '<p>A <em>new</em> biography.</p>',
+            'status' => '0',
+        ], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('data.description', '<p>A <em>new</em> biography.</p>');
+        $this->getJson('/api/Agent/AgentsList')->assertExactJson([]);
+        $this->getJson('/api/Agent/ManageAgents')->assertOk()->assertJsonPath('0.status', false);
+        $this->postJson('/api/Agent/UpdateAgents', ['id' => $id, 'deleted' => true])->assertForbidden();
+        $this->postJson('/api/Agent/CreateAgent')->assertForbidden();
+        $this->postJson('/api/Product/UpdateProductDes')->assertForbidden();
+        $this->postJson('/api/Product/DeleteProduct')->assertForbidden();
+        $this->getJson('/api/User')->assertForbidden();
     }
 
     public function test_guests_receive_json_unauthorized_without_an_accept_header(): void

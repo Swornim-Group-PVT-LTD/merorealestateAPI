@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Carousel;
+use App\Services\RealEstateRichText;
 use App\Services\RealEstateMedia;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -14,6 +15,8 @@ class CarouselController extends LegacyRecordController
 
     protected const PREFIX = 'car01';
 
+    protected const RICH_TEXT = ['caruoseldescription'];
+
     protected const FIELDS = [
         'caruoselTitle' => ['car01title', 'string|max:255'],
         'caruoselDescription' => ['car01description', 'string|max:10000'],
@@ -21,6 +24,20 @@ class CarouselController extends LegacyRecordController
     ];
 
     protected const DEFAULTS = ['car01title' => '', 'car01description' => '', 'car01link' => ''];
+
+    public function index(Request $request)
+    {
+        $richText = app(RealEstateRichText::class);
+
+        return parent::index($request)->map(function (array $slide) use ($richText) {
+            $slide['caruoselDescriptionHtml'] = $slide['caruoselDescription'];
+            if (is_string($slide['caruoselDescription'])) {
+                $slide['caruoselDescription'] = $richText->plainText($slide['caruoselDescription']);
+            }
+
+            return $slide;
+        });
+    }
 
     public function store(Request $request)
     {

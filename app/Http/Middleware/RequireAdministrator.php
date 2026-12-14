@@ -8,15 +8,25 @@ use Illuminate\Support\Str;
 
 class RequireAdministrator
 {
-    public function handle(Request $request, Closure $next)
+    public const LISTING_EDITOR_ROLE = 'ListingEditor';
+
+    public function handle(Request $request, Closure $next, ?string $permission = null)
     {
         $profile = $request->user()->profile;
-        $roles = array_map(fn ($role) => Str::lower(trim($role)), explode(',', config('real_estate.admin_roles')));
-        abort_unless(
-            $profile && $profile->usr01status && ! $profile->usr01deleted
-                && in_array(Str::lower(trim($profile->usr01reg_role)), $roles, true),
-            403,
-        );
+        abort_unless($profile && $profile->usr01status && ! $profile->usr01deleted, 403);
+
+        $role = Str::lower(trim($profile->usr01reg_role));
+        $adminRoles = array_map(fn ($role) => Str::lower(trim($role)), explode(',', config('real_estate.admin_roles')));
+        $isAdmin = in_array($role, $adminRoles, true);
+        $isListingEditor = $role === Str::lower(self::LISTING_EDITOR_ROLE);
+        $canEditListing = $isListingEditor && match ($permission) {
+            'publish-property' => true,
+            'edit-agent' => ! $request->has('deleted'),
+            default => false,
+        };
+
+        abort_unless($isAdmin || $canEditListing, 403);
+        $request->attributes->set('estateAdministrator', $isAdmin);
 
         return $next($request);
     }
