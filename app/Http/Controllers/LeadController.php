@@ -13,7 +13,7 @@ class LeadController extends LegacyRecordController
 
     protected const PREFIX = 'lead01';
 
-    protected const REQUIRED = [];
+    protected const REQUIRED = ['firstName'];
 
     protected const FIELDS = [
         'firstName' => ['lead0first_name', 'string|max:10000'],

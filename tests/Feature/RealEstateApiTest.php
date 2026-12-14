@@ -326,6 +326,45 @@ class RealEstateApiTest extends TestCase
         $this->getJson('/api/User/'.$id)->assertNotFound();
     }
 
+    public function test_validation_returns_actionable_messages_with_legacy_field_keys(): void
+    {
+        $this->postJson('/api/Lead/CreateLead', ['Email' => 'not-an-email'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.firstname.0', 'Enter first name.')
+            ->assertJsonPath('errors.email.0', 'Enter a valid email address, such as name@example.com.');
+        $this->postJson('/api/ApplicationForm/FormSubmit', [])
+            ->assertUnprocessable()->assertJsonValidationErrors('firstname');
+        $this->postJson('/api/Login/reset-password', [
+            'Email' => 'customer@example.test',
+            'GeneratedOtpCode' => '123',
+            'NewPassword' => 'Example-password',
+            'ConfirmPassword' => 'Different-password',
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.generatedotpcode.0', 'Enter the six-digit code from your reset email.')
+            ->assertJsonPath('errors.confirmpassword.0', 'The passwords do not match. Re-enter the same password.');
+
+        $this->withToken($this->admin()->createToken('test')->plainTextToken);
+        $invalid = $this->post('/api/Product/CreateProduct', [
+            'ProductCode' => 'H001',
+            'Price' => '1,000',
+            'RoomCount' => '1.5',
+            'ProductFiles' => ['ImgFile' => [UploadedFile::fake()->create('note.txt')]],
+        ], ['Accept' => 'application/json'])->assertUnprocessable()
+            ->assertJsonPath('errors.productname.0', 'Enter property name.')
+            ->assertJsonPath('errors.price.0', 'Enter a number for price, without currency symbols or commas.')
+            ->assertJsonPath('errors.roomcount.0', 'Enter the room count as a whole number, such as 3.')
+            ->assertJsonValidationErrors(['productfiles.imgfile.0']);
+        $this->assertSame(['Choose a JPEG or PNG file for gallery photo #1.'], $invalid->json('errors')['productfiles.imgfile.0']);
+
+        $this->postJson('/api/Product/CreateProduct', [
+            'ProductName' => 'House',
+            'ProductCode' => 'H001',
+            'Area' => -10,
+            'ParkingCount' => 2147483648,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['area', 'parkingcount']);
+        $this->getJson('/api/Product/ProductList')->assertExactJson([]);
+    }
+
     public function test_guests_receive_json_unauthorized_without_an_accept_header(): void
     {
         $this->post('/api/Account')
