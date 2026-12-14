@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Agent;
+use App\Services\RealEstateRichText;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 
@@ -15,6 +16,8 @@ class AgentController extends LegacyRecordController
     protected const REQUIRED = ['agentName', 'agentCode'];
 
     protected const UPLOAD = ['imgfile', 'agent01profile_img_path', 'AgentProfileImages'];
+
+    protected const RICH_TEXT = ['skill', 'description'];
 
     protected const FIELDS = [
         'agentName' => ['agent01name', 'string|max:10000'],
@@ -49,7 +52,33 @@ class AgentController extends LegacyRecordController
 
     public function index(Request $request)
     {
-        return $this->respondWithList($this->activeRecords()->where('agent01status', true));
+        $richText = app(RealEstateRichText::class);
+
+        return $this->respondWithList($this->activeRecords()->where('agent01status', true))
+            ->map(function (array $agent) use ($richText) {
+                foreach (['skill', 'description'] as $field) {
+                    if (is_string($agent[$field])) {
+                        $agent[$field] = $richText->plainText($agent[$field]);
+                    }
+                }
+
+                return $agent;
+            });
+    }
+
+    public function manage(Request $request)
+    {
+        $canDelete = $request->attributes->getBoolean('estateAdministrator');
+
+        return parent::index($request)->map(fn (array $agent) => $agent + ['canDelete' => $canDelete]);
+    }
+
+    public function show(Request $request)
+    {
+        $record = parent::show($request);
+        abort_if($record['deleted'], 404);
+
+        return $record + ['canDelete' => $request->attributes->getBoolean('estateAdministrator')];
     }
 
     protected function serialize(Model $record): array

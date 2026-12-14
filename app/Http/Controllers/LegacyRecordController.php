@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\RealEstateMedia;
+use App\Services\RealEstateRichText;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -18,6 +19,8 @@ abstract class LegacyRecordController extends Controller
     protected const FIELDS = [];
 
     protected const RESPONSE_NAMES = [];
+
+    protected const RICH_TEXT = [];
 
     protected const REQUIRED = [];
 
@@ -66,7 +69,10 @@ abstract class LegacyRecordController extends Controller
             $record = $this->query()->lockForUpdate()->findOrFail($data['id']);
             $this->writeRecord($request, $record, $data);
 
-            return $this->saved();
+            // Reload through the detail query so related files reflect the saved changes.
+            return $this->saved() + [
+                'data' => $this->serialize($this->query()->findOrFail($record->getKey())),
+            ];
         });
     }
 
@@ -114,7 +120,11 @@ abstract class LegacyRecordController extends Controller
         foreach (static::FIELDS as $input => [$column]) {
             $key = strtolower($input);
             if (array_key_exists($key, $data)) {
-                $record->setAttribute($column, $data[$key] ?? (static::DEFAULTS[$column] ?? null));
+                $value = $data[$key] ?? (static::DEFAULTS[$column] ?? null);
+                if (in_array($key, static::RICH_TEXT, true) && is_string($value)) {
+                    $value = app(RealEstateRichText::class)->sanitize($value);
+                }
+                $record->setAttribute($column, $value);
             }
         }
 

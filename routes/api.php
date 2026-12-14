@@ -36,14 +36,20 @@ Route::controller(ProductController::class)->prefix('Product')->group(function (
 Route::post('Lead/CreateLead', [LeadController::class, 'store'])->middleware('throttle:10,1,lead:');
 Route::post('ApplicationForm/FormSubmit', [ApplicationFormController::class, 'store'])->middleware('throttle:10,1,application:');
 
+Route::middleware(['auth:sanctum', 'estate.admin:edit-agent'])->controller(AgentController::class)->prefix('Agent')->group(function () {
+    Route::get('ManageAgents', 'manage');
+    Route::get('UpdateAgents', 'show');
+    Route::post('UpdateAgents', 'update');
+});
+Route::post('Product/CreateProduct', [ProductController::class, 'store'])
+    ->middleware(['auth:sanctum', 'estate.admin:publish-property']);
+
 Route::middleware(['auth:sanctum', 'estate.admin'])->group(function () {
     Route::apiResource('User', UserController::class)->parameters(['User' => 'id']);
     Route::post('Account', [UserController::class, 'register']);
 
     Route::controller(AgentController::class)->prefix('Agent')->group(function () {
         Route::post('CreateAgent', 'store');
-        Route::get('UpdateAgents', 'show');
-        Route::post('UpdateAgents', 'update');
     });
     Route::controller(CarouselController::class)->prefix('Caruosel')->group(function () {
         Route::post('UploadCaruoselImage', 'store');
@@ -66,7 +72,6 @@ Route::middleware(['auth:sanctum', 'estate.admin'])->group(function () {
         Route::post('UpdateSubCategory', 'update');
     });
     Route::controller(ProductController::class)->prefix('Product')->group(function () {
-        Route::post('CreateProduct', 'store');
         Route::post('UpdateProductDes', 'update');
         Route::post('DeleteProduct', 'destroy');
     });

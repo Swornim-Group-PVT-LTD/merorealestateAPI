@@ -16,6 +16,8 @@ class ProductController extends LegacyRecordController
 
     protected const REQUIRED = ['productName', 'productCode'];
 
+    protected const RICH_TEXT = ['description', 'details'];
+
     protected const FIELDS = [
         'productName' => ['pro01name', 'string|max:255'],
         'productCode' => ['pro01code', 'string|max:255'],

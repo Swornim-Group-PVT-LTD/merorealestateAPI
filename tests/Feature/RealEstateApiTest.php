@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Agent;
+use App\Models\Carousel;
 use App\Models\User;
 use App\Services\RealEstateUsers;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -54,14 +56,52 @@ class RealEstateApiTest extends TestCase
             ->assertOk()->assertJsonCount(1)->assertJsonPath('0.productName', 'House')
             ->assertJsonPath('0.images.0.name', 'house.png')->json('0');
         $this->get('/'.$result['images'][0]['filePath'])->assertOk();
-        $this->postJson('/api/Product/UpdateProductDes', [
+        $updated = $this->postJson('/api/Product/UpdateProductDes', [
             'ID' => $result['id'],
+            'ProductName' => 'Updated house',
+            'Status' => false,
             'Images' => [],
-        ])->assertOk();
+        ])->assertOk()
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.status', false)
+            ->assertJsonPath('data.productName', 'Updated house')
+            ->assertJsonPath('data.images', [])
+            ->json('data');
         $this->getJson('/api/Product/UpdateProduct?id='.$result['id'])
-            ->assertOk()->assertJsonPath('images', []);
+            ->assertOk()->assertExactJson($updated);
         $this->postJson('/api/Product/DeleteProduct?id='.$result['id'])->assertOk();
         $this->getJson('/api/Product/ProductList')->assertExactJson([]);
+    }
+
+    public function test_carousel_update_returns_the_saved_details_and_image_path(): void
+    {
+        $this->withToken($this->admin()->createToken('test')->plainTextToken);
+        $slide = Carousel::create([
+            'car01uin' => 'test-slide',
+            'car01title' => 'Original title',
+            'car01description' => '',
+            'car01link' => '',
+            'car01status' => true,
+            'car01deleted' => false,
+            'car01created_date' => now(),
+            'car01created_name' => 'Admin',
+            'car01updated_date' => now(),
+            'car01updated_name' => 'Admin',
+            'car01img_name' => 'slide.png',
+            'car01img_path' => 'CaruoselImages/2026/12/slide.png',
+        ]);
+
+        $updated = $this->postJson('/api/Caruosel/CaruoselInfoUpdate', [
+            'ID' => $slide->getKey(),
+            'CaruoselTitle' => 'Updated title',
+        ])->assertOk()
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.caruoselTitle', 'Updated title')
+            ->assertJsonPath('data.imagePath', 'CaruoselImages/2026/12/slide.png')
+            ->json('data');
+
+        $this->getJson('/api/Caruosel/CaruoselInfoUpdate?id='.$slide->getKey())
+            ->assertOk()->assertExactJson($updated);
     }
 
     public function test_password_reset_requires_a_valid_single_use_code(): void
@@ -129,6 +169,49 @@ class RealEstateApiTest extends TestCase
 
         $this->getJson('/api/User')->assertForbidden();
         $this->getJson('/api/ApplicationForm/ApplicationFormList')->assertForbidden();
+    }
+
+    public function test_listing_editor_can_publish_and_update_agents_with_scoped_access(): void
+    {
+        $staff = app(RealEstateUsers::class)->save([
+            'username' => 'listing-staff',
+            'email' => 'listing@example.test',
+            'firstname' => 'Listing',
+            'lastname' => 'Staff',
+            'password' => 'Example-password',
+        ]);
+        $this->actingAs($this->admin(), 'sanctum')
+            ->postJson('/api/Agent/CreateAgent', ['AgentCode' => '001', 'AgentName' => 'Test Agent'])
+            ->assertOk();
+        $id = Agent::query()->firstOrFail()->getKey();
+
+        $this->actingAs($staff, 'sanctum')->getJson('/api/Agent/UpdateAgents?id='.$id)->assertForbidden();
+        $this->postJson('/api/Product/CreateProduct')->assertForbidden();
+
+        $this->artisan('real-estate:grant-listing-editor', ['username' => 'listing-staff'])->assertSuccessful();
+        $this->actingAs($staff->fresh(), 'sanctum');
+        $this->postJson('/api/Product/CreateProduct', [
+            'ProductCode' => 'H002',
+            'ProductName' => 'New house',
+            'Details' => '<p onclick="void(0)"><strong>Four rooms</strong></p>',
+        ])->assertOk();
+        $this->getJson('/api/Product/ProductList')->assertOk()
+            ->assertJsonPath('0.details', '<p><strong>Four rooms</strong></p>');
+
+        $this->getJson('/api/Agent/UpdateAgents?id='.$id)->assertOk()->assertJsonPath('canDelete', false);
+        $this->post('/api/Agent/UpdateAgents', [
+            'id' => $id,
+            'description' => '<p>A <em>new</em> biography.</p>',
+            'status' => '0',
+        ], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('data.description', '<p>A <em>new</em> biography.</p>');
+        $this->getJson('/api/Agent/AgentsList')->assertExactJson([]);
+        $this->getJson('/api/Agent/ManageAgents')->assertOk()->assertJsonPath('0.status', false);
+        $this->postJson('/api/Agent/UpdateAgents', ['id' => $id, 'deleted' => true])->assertForbidden();
+        $this->postJson('/api/Agent/CreateAgent')->assertForbidden();
+        $this->postJson('/api/Product/UpdateProductDes')->assertForbidden();
+        $this->postJson('/api/Product/DeleteProduct')->assertForbidden();
+        $this->getJson('/api/User')->assertForbidden();
     }
 
     public function test_guests_receive_json_unauthorized_without_an_accept_header(): void
