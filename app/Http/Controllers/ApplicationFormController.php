@@ -14,6 +14,8 @@ class ApplicationFormController extends LegacyRecordController
 
     protected const PREFIX = 'form01';
 
+    protected const REQUIRED = ['firstName'];
+
     protected const FIELDS = [
         'firstName' => ['form01first_name', 'string|max:255'],
         'middleName' => ['form01middle_name', 'string|max:255'],
