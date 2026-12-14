@@ -13,7 +13,10 @@ class MediaController extends Controller
 
     public function application(string $year, string $month, string $name)
     {
-        return $this->respond("ApplicationFormFiles/{$year}/{$month}/{$name}");
+        $response = $this->respond("ApplicationFormFiles/{$year}/{$month}/{$name}");
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
     }
 
     private function respond(string $path)
