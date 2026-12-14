@@ -7,6 +7,7 @@ use App\Services\RealEstateMedia;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class ProductController extends LegacyRecordController
 {
@@ -146,6 +147,14 @@ class ProductController extends LegacyRecordController
 
     protected function beforeSave(Model $record, array $data, bool $creating): void
     {
+        foreach (['description' => 'Short summary', 'details' => 'Full details'] as $field => $label) {
+            if (array_key_exists($field, $data) && strlen($record->{'pro01'.$field}) > 65535) {
+                throw ValidationException::withMessages([
+                    $field => "The {$label} is too large to save. Shorten the text or remove some formatting.",
+                ]);
+            }
+        }
+
         if (! $creating && array_key_exists('thumbnailimgpath', $data)
             && ! isset($data['newthumbnailimg']) && empty($data['thumbnailimgpath'])) {
             $record->pro01thumbnail_img_path = '';

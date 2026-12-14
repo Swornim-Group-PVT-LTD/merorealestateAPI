@@ -34,7 +34,7 @@ class ApplicationFormController extends LegacyRecordController
 
     public function index(Request $request)
     {
-        return $this->respondWithList($this->query()->latest('form01created_date')->limit(100));
+        return $this->respondWithList($this->activeRecords()->latest('form01created_date')->limit(100));
     }
 
     public function filter(Request $request)
