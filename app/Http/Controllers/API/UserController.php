@@ -16,10 +16,11 @@ class UserController extends Controller
 
     public function index()
     {
-        return User::query()->get()->map(fn (User $user) => [
+        return User::with('profile:usr01uin,usr01reg_role')->get()->map(fn (User $user) => [
             'id' => $user->getKey(),
             'username' => $user->UserName,
             'email' => $user->Email,
+            'role' => $user->profile?->usr01reg_role,
         ]);
     }
 

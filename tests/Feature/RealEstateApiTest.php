@@ -319,6 +319,8 @@ class RealEstateApiTest extends TestCase
             'ContactNo' => '0123456789', 'RegRoles' => 'ListingEditor',
         ])->assertOk();
         $id = User::query()->where('UserName', 'listinguser')->firstOrFail()->getKey();
+        $accounts = $this->getJson('/api/User')->assertOk()->json();
+        $this->assertSame('ListingEditor', collect($accounts)->firstWhere('id', $id)['role']);
         $this->getJson('/api/User/'.$id)->assertOk()->assertJsonPath('firstName', 'Original');
         $this->putJson('/api/User/'.$id, array_replace($details, ['FirstName' => 'Changed']))
             ->assertOk()->assertJsonPath('firstName', 'Changed');
